@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>听切打分器 · cuts.txt 生成</title>
+<style>
+  :root{
+    --bg:#11161c; --panel:#1a2129; --line:#2b3641; --fg:#dfe7ef;
+    --dim:#8b9aa8; --accent:#4ea3ff; --warn:#ffb454; --err:#ff6b6b; --ok:#57d38c;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  }
+  header{
+    display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+    padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line);
+    position:sticky; top:0; z-index:5;
+  }
+  h1{font-size:14px; font-weight:600; margin:0 8px 0 0; color:var(--dim); letter-spacing:.5px}
+  .btn{
+    display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+    background:#26303b; border:1px solid var(--line); color:var(--fg);
+    padding:6px 12px; border-radius:6px; font-size:13px; white-space:nowrap;
+  }
+  .btn:hover{background:#2e3a47; border-color:#3c4b5c}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:#1f4f7d; border-color:#2f6da8}
+  .btn.primary:hover{background:#255d92}
+  .btn[disabled]{opacity:.45; cursor:not-allowed}
+  input[type=file]{display:none}
+  select{
+    background:#26303b; color:var(--fg); border:1px solid var(--line);
+    border-radius:6px; padding:6px 8px; font-size:13px;
+  }
+  .mono{font-family:ui-monospace,Consolas,"Cascadia Mono",monospace; font-variant-numeric:tabular-nums}
+  .time{font-size:15px; color:var(--dim)}
+  .time b{color:var(--fg); font-weight:600}
+  .spacer{flex:1}
+  #fileInfo{color:var(--dim); font-size:12px; max-width:38vw; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+  main{padding:12px 14px 0}
+  #waveWrap{position:relative; background:#0d1116; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+  #wave{display:block; width:100%; height:190px; cursor:crosshair}
+  #drop{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:var(--dim); font-size:15px; pointer-events:none;
+  }
+  .hint{color:var(--dim); font-size:12px; padding:8px 2px 0}
+  kbd{
+    background:#26303b; border:1px solid var(--line); border-bottom-width:2px;
+    border-radius:4px; padding:1px 5px; font-size:11px; font-family:ui-monospace,Consolas,monospace;
+  }
+
+  section.panel{padding:12px 14px 24px}
+  .bar{display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px}
+  #stats{color:var(--dim); font-size:12px}
+  #stats .bad{color:var(--err)}
+  #stats .warn{color:var(--warn)}
+  #stats .ok{color:var(--ok)}
+
+  table{width:100%; border-collapse:collapse; font-size:13px}
+  thead th{
+    text-align:left; color:var(--dim); font-weight:500; font-size:12px;
+    border-bottom:1px solid var(--line); padding:6px 8px;
+  }
+  tbody td{border-bottom:1px solid #1f2831; padding:5px 8px}
+  tbody tr:hover{background:#1d252e}
+  tbody td.t{font-family:ui-monospace,Consolas,monospace; font-variant-numeric:tabular-nums}
+  tbody td.idx{color:var(--dim); width:52px}
+  tbody td.del{width:64px; text-align:right}
+  button.mini{
+    background:none; border:none; color:var(--dim); cursor:pointer; font-size:12px; padding:2px 6px;
+  }
+  button.mini:hover{color:var(--err)}
+  .seg-short td.t{color:var(--err)}
+  .seg-long td.t{color:var(--warn)}
+  .empty{color:var(--dim); font-size:13px; padding:14px 8px}
+
+  #toast{
+    position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(20px);
+    background:#22303d; border:1px solid #35485c; color:var(--fg);
+    padding:8px 16px; border-radius:8px; font-size:13px; opacity:0;
+    transition:opacity .18s, transform .18s; pointer-events:none; z-index:20;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>听切打分器</h1>
+  <label class="btn primary">打开音频<input type="file" id="file" accept="audio/*,.wav"></label>
+  <span id="fileInfo">未加载</span>
+  <select id="speed" title="播放速度">
+    <option value="0.75">0.75×</option>
+    <option value="1" selected>1.0×</option>
+    <option value="1.25">1.25×</option>
+    <option value="1.5">1.5×</option>
+    <option value="1.75">1.75×</option>
+    <option value="2">2.0×</option>
+  </select>
+  <span class="time mono"><b id="cur">00:00.00</b> / <span id="dur">00:00.00</span></span>
+  <span class="spacer"></span>
+  <button class="btn" id="playBtn" disabled>▶ 播放 (空格)</button>
+</header>
+
+<main>
+  <div id="waveWrap">
+    <canvas id="wave"></canvas>
+    <div id="drop">把音频文件拖到这里，或点左上角「打开音频」</div>
+  </div>
+  <div class="hint">
+    <kbd>空格</kbd> 播放/暂停 ·
+    <kbd>M</kbd> 在当前位置打点 ·
+    <kbd>←</kbd><kbd>→</kbd> ±1 秒（按住 <kbd>Shift</kbd> ±5 秒）·
+    <kbd>Del</kbd> 删最后一点 ·
+    点波形任意位置跳转
+  </div>
+</main>
+
+<section class="panel">
+  <div class="bar">
+    <button class="btn primary" id="addMark" disabled>打点 (M)</button>
+    <button class="btn" id="undoMark" disabled>删最后一点</button>
+    <button class="btn" id="clear" disabled>清空</button>
+    <span class="spacer"></span>
+    <span id="stats">切点 0 · 段数 1</span>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>#</th><th>切点时间</th><th>本段时长</th><th></th></tr>
+    </thead>
+    <tbody id="markRows">
+      <tr><td colspan="4" class="empty">还没有切点。听到一条新闻结束的停顿处，按 M。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="panel">
+  <div class="bar">
+    <button class="btn primary" id="exportBtn" disabled>导出 cuts.txt</button>
+    <button class="btn" id="copyBtn" disabled>复制到剪贴板</button>
+    <label class="btn">导入 cuts.txt<input type="file" id="importFile" accept=".txt,text/plain"></label>
+    <span class="spacer"></span>
+    <span id="tip" class="hint" style="padding:0">切点写在这里的秒数，配合 <span class="mono">--cuts-file</span> 使用</span>
+  </div>
+  <div class="hint" style="padding-top:0">
+    红色 = 本段不足 60 秒，需要和下一条合并；橙色 = 超过 30 分钟，需要拆开。
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const audio = new Audio();
+audio.preload = "auto";
+
+let fileObj = null;
+let peaks = null;          // Float32Array [min,max] * N
+let duration = 0;
+let marks = [];            // 秒，升序
+let rafId = 0;
+let storeKey = "";
+let dragSeek = false;
+
+const MIN_SEC = 60;
+const MAX_SEC = 1800;
+
+/* ---------------- 工具 ---------------- */
+function fmt(sec){
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const ss = s.toFixed(2).padStart(5, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2,"0")}:${ss}`
+               : `${String(m).padStart(2,"0")}:${ss}`;
+}
+function toast(msg){
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove("show"), 1900);
+}
+function basename(name){
+  return name.replace(/\.[^.]+$/, "");
+}
+
+/* ---------------- WAV 解析（快、低内存） ---------------- */
+function parseWav(buf){
+  const dv = new DataView(buf);
+  if (buf.byteLength < 44) return null;
+  if (dv.getUint32(0, false) !== 0x52494646) return null;   // 'RIFF'
+  let pos = 12, fmt = null, dataOff = -1, dataLen = 0;
+  while (pos + 8 <= buf.byteLength){
+    const id = dv.getUint32(pos, false);
+    const size = dv.getUint32(pos + 4, true);
+    const body = pos + 8;
+    if (id === 0x666d7420 && body + 16 <= buf.byteLength){   // 'fmt '
+      fmt = {
+        format: dv.getUint16(body, true),
+        channels: dv.getUint16(body + 2, true),
+        sampleRate: dv.getUint32(body + 4, true),
+        blockAlign: dv.getUint16(body + 12, true),
+        bits: dv.getUint16(body + 14, true)
+      };
+    } else if (id === 0x64617461){                            // 'data'
+      dataOff = body;
+      dataLen = Math.min(size, buf.byteLength - body);
+      break;
+    }
+    pos = body + size + (size % 2);
+  }
+  if (!fmt || dataOff < 0 || !fmt.blockAlign) return null;
+  return { ...fmt, dataOff, dataLen };
+}
+
+function peaksFromWav(buf, info, count){
+  const dv = new DataView(buf);
+  const frames = Math.floor(info.dataLen / info.blockAlign);
+  const pcm16 = info.format === 1 && info.bits === 16;
+  const out = new Float32Array(count * 2);
+  const per = frames / count;
+  for (let i = 0; i < count; i++){
+    const f0 = Math.floor(i * per);
+    const f1 = Math.min(frames, Math.max(f0 + 1, Math.floor((i + 1) * per)));
+    let mn = 1, mx = -1;
+    if (pcm16){
+      for (let f = f0; f < f1; f++){
+        const v = dv.getInt16(info.dataOff + f * info.blockAlign, true) / 32768;
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+    } else if (info.format === 3 && info.bits === 32){
+      for (let f = f0; f < f1; f++){
+        const v = dv.getFloat32(info.dataOff + f * info.blockAlign, true);
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+      }
+    } else {
+      return null;   // 交给 decodeAudioData 兜底
+    }
+    if (mn > mx){ mn = 0; mx = 0; }
+    out[i * 2] = mn; out[i * 2 + 1] = mx;
+  }
+  return out;
+}
+
+function peaksFromBuffer(audioBuf, count){
+  const ch = audioBuf.getChannelData(0);
+  const n = ch.length;
+  const out = new Float32Array(count * 2);
+  const per = n / count;
+  for (let i = 0; i < count; i++){
+    const a = Math.floor(i * per);
+    const b = Math.min(n, Math.max(a + 1, Math.floor((i + 1) * per)));
+    let mn = 1, mx = -1;
+    for (let j = a; j < b; j++){
+      const v = ch[j];
+      if (v < mn) mn = v;
+      if (v > mx) mx = v;
+    }
+    if (mn > mx){ mn = 0; mx = 0; }
+    out[i * 2] = mn; out[i * 2 + 1] = mx;
+  }
+  return out;
+}
+
+/* ---------------- 绘图 ---------------- */
+function draw(){
+  const cv = $("wave");
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.fillStyle = "#0d1116";
+  ctx.fillRect(0, 0, w, h);
+
+  // 中线
+  ctx.strokeStyle = "#1c2530";
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+  if (peaks && duration > 0){
+    const n = peaks.length / 2;
+    const mid = h / 2;
+    const amp = (h / 2) * 0.86;
+    ctx.fillStyle = "#3f6d99";
+    for (let x = 0; x < w; x++){
+      const i0 = Math.floor(x / w * n);
+      const i1 = Math.max(i0 + 1, Math.floor((x + 1) / w * n));
+      let mn = 0, mx = 0;
+      for (let i = i0; i < i1 && i < n; i++){
+        if (peaks[i * 2] < mn) mn = peaks[i * 2];
+        if (peaks[i * 2 + 1] > mx) mx = peaks[i * 2 + 1];
+      }
+      const y0 = mid - mx * amp;
+      const y1 = mid - mn * amp;
+      ctx.fillRect(x, y0, 1, Math.max(1, y1 - y0));
+    }
+
+    // 已打点的区段着色
+    const bounds = [0, ...marks, duration];
+    ctx.fillStyle = "rgba(78,163,255,.08)";
+    for (let i = 0; i < bounds.length - 1; i += 2){
+      const x0 = bounds[i] / duration * w;
+      const x1 = bounds[i + 1] / duration * w;
+      ctx.fillRect(x0, 0, x1 - x0, h);
+    }
+
+    // 切点
+    marks.forEach((t, i) => {
+      const x = t / duration * w;
+      ctx.strokeStyle = "#ff6b6b";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, h); ctx.stroke();
+      ctx.fillStyle = "#ff6b6b";
+      ctx.font = "11px ui-monospace,Consolas,monospace";
+      const label = String(i + 1);
+      const tw = ctx.measureText(label).width;
+      ctx.fillRect(x + 2, 4, tw + 6, 15);
+      ctx.fillStyle = "#11161c";
+      ctx.fillText(label, x + 5, 15);
+    });
+  }
+
+  // 播放头
+  if (duration > 0){
+    const x = audio.currentTime / duration * w;
+    ctx.strokeStyle = "#4ea3ff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+}
+
+function tick(){
+  $("cur").textContent = fmt(audio.currentTime);
+  draw();
+  if (!audio.paused) rafId = requestAnimationFrame(tick);
+}
+
+/* ---------------- 状态 ---------------- */
+function saveMarks(){
+  if (!storeKey) return;
+  try { localStorage.setItem(storeKey, JSON.stringify({ marks, t: Date.now() })); } catch(e){}
+}
+function loadMarks(){
+  marks = [];
+  if (!storeKey) return;
+  try {
+    const raw = localStorage.getItem(storeKey);
+    if (raw){
+      const o = JSON.parse(raw);
+      if (Array.isArray(o.marks)) marks = o.marks.filter(v => typeof v === "number" && v > 0);
+    }
+  } catch(e){}
+  marks.sort((a, b) => a - b);
+}
+
+function renderMarks(){
+  const tb = $("markRows");
+  const bounds = [0, ...marks, duration || 0];
+  tb.innerHTML = "";
+
+  if (!marks.length){
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td colspan="4" class="empty">还没有切点。听到一条新闻结束的停顿处，按 M。</td>`;
+    tb.appendChild(tr);
+  } else {
+    marks.forEach((t, i) => {
+      const len = t - bounds[i];
+      const tr = document.createElement("tr");
+      tr.className = len < MIN_SEC ? "seg-short" : "";
+      tr.innerHTML = `
+        <td class="idx">${i + 1}</td>
+        <td class="t"><a href="#" data-seek="${t}" style="color:inherit;text-decoration:none">${fmt(t)}</a></td>
+        <td class="t">${fmt(len)}</td>
+        <td class="del"><button class="mini" data-del="${i}">删除</button></td>`;
+      tb.appendChild(tr);
+    });
+    // 最后一段
+    if (duration){
+      const lastLen = duration - marks[marks.length - 1];
+      const tr = document.createElement("tr");
+      tr.className = lastLen < MIN_SEC ? "seg-short" : (lastLen > MAX_SEC ? "seg-long" : "");
+      tr.innerHTML = `
+        <td class="idx">尾段</td>
+        <td class="t">${fmt(duration)}</td>
+        <td class="t">${fmt(lastLen)}</td>
+        <td class="del"></td>`;
+      tb.appendChild(tr);
+    }
+  }
+
+  const segs = (duration ? 1 : 0) + marks.length;
+  const short = countShort();
+  const long = countLong();
+  const parts = [`切点 ${marks.length}`, `段 ${segs}`];
+  if (short) parts.push(`<span class="bad">${short} 段不足 60 秒</span>`);
+  if (long)  parts.push(`<span class="warn">${long} 段超 30 分钟</span>`);
+  if (!short && !long && marks.length) parts.push(`<span class="ok">长度都合规</span>`);
+  $("stats").innerHTML = parts.join(" · ");
+
+  $("undoMark").disabled = !marks.length;
+  $("clear").disabled = !marks.length;
+  $("exportBtn").disabled = !marks.length;
+  $("copyBtn").disabled = !marks.length;
+  $("addMark").disabled = !duration;
+  saveMarks();
+}
+
+function segments(){
+  const b = [0, ...marks, duration];
+  const out = [];
+  for (let i = 0; i < b.length - 1; i++) out.push(b[i + 1] - b[i]);
+  return duration ? out : [];
+}
+function countShort(){ return segments().filter(v => v < MIN_SEC).length; }
+function countLong(){ return segments().filter(v => v > MAX_SEC).length; }
+
+/* ---------------- 加载音频 ---------------- */
+async function loadFile(f){
+  if (!f) return;
+  fileObj = f;
+  $("fileInfo").textContent = `${f.name} · ${(f.size / 1048576).toFixed(1)} MB`;
+  $("drop").style.display = "none";
+
+  audio.pause();
+  audio.removeAttribute("src");
+  const url = URL.createObjectURL(f);
+  audio.src = url;
+  audio.load();
+  audio.playbackRate = parseFloat($("speed").value);
+  if ("preservesPitch" in audio) audio.preservesPitch = true;
+  if ("mozPreservesPitch" in audio) audio.mozPreservesPitch = true;
+
+  storeKey = `cutmarks:${f.name}:${f.size}`;
+  loadMarks();
+
+  // 波形
+  peaks = null;
+  draw();
+  toast("正在解析波形…");
+  try {
+    const buf = await f.arrayBuffer();
+    const info = parseWav(buf);
+    let p = null;
+    if (info){
+      duration = info.dataLen / info.blockAlign / info.sampleRate;
+      const count = Math.max(600, Math.round($("wave").clientWidth * 2));
+      p = peaksFromWav(buf, info, count);
+    }
+    if (!p){
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const ab = await ctx.decodeAudioData(buf.slice(0));
+      duration = ab.duration;
+      p = peaksFromBuffer(ab, Math.max(600, Math.round($("wave").clientWidth * 2)));
+      ctx.close();
+    }
+    peaks = p;
+    if (!duration || !isFinite(duration)) duration = audio.duration || 0;
+    $("dur").textContent = fmt(duration);
+    $("playBtn").disabled = false;
+    renderMarks();
+    draw();
+    toast(`已加载：${fmt(duration)}，${marks.length} 个切点`);
+  } catch (err){
+    console.error(err);
+    toast("波形解析失败（仍可播放和打点）");
+    duration = audio.duration || 0;
+    $("dur").textContent = fmt(duration);
+    $("playBtn").disabled = false;
+    renderMarks();
+  }
+}
+
+/* ---------------- 播放控制 ---------------- */
+function togglePlay(){
+  if (!audio.src) return;
+  if (audio.paused){
+    audio.play().catch(() => toast("播放失败，试试换一个浏览器打开"));
+    $("playBtn").textContent = "⏸ 暂停 (空格)";
+  } else {
+    audio.pause();
+    $("playBtn").textContent = "▶ 播放 (空格)";
+  }
+}
+audio.addEventListener("pause", () => { $("playBtn").textContent = "▶ 播放 (空格)"; cancelAnimationFrame(rafId); draw(); });
+audio.addEventListener("play", () => { $("playBtn").textContent = "⏸ 暂停 (空格)"; tick(); });
+audio.addEventListener("ended", () => { $("playBtn").textContent = "▶ 播放 (空格)"; });
+audio.addEventListener("loadedmetadata", () => {
+  if (!duration) { duration = audio.duration || 0; $("dur").textContent = fmt(duration); renderMarks(); draw(); }
+});
+audio.addEventListener("timeupdate", () => { if (audio.paused) { $("cur").textContent = fmt(audio.currentTime); draw(); } });
+
+function seek(t){
+  if (!duration && !audio.duration) return;
+  const d = duration || audio.duration || 0;
+  audio.currentTime = Math.min(Math.max(t, 0), Math.max(0, d - 0.01));
+  $("cur").textContent = fmt(audio.currentTime);
+  draw();
+}
+
+function addMark(){
+  if (!audio.src) return;
+  const t = audio.currentTime;
+  if (t <= 0.05 || (duration && t >= duration - 0.05)){
+    toast("这里不适合打点（太靠开头或结尾）");
+    return;
+  }
+  if (marks.some(m => Math.abs(m - t) < 0.05)){
+    toast("这个位置已经有切点");
+    return;
+  }
+  marks.push(t);
+  marks.sort((a, b) => a - b);
+  renderMarks();
+  draw();
+  toast(`切点 ${marks.length}：${fmt(t)}`);
+}
+
+/* ---------------- 导入 / 导出 ---------------- */
+function cutsText(){
+  const secs = marks.slice().sort((a, b) => a - b);
+  const head = [
+    `# 由 listen_cuts.html 导出`,
+    `# 音频：${fileObj ? fileObj.name : "未知"}`,
+    `# 切点 ${secs.length} 个，总长 ${fmt(duration)}`,
+    `# 用法：python scripts/segment_long_audio.py -i "音频.wav" --cuts-file 本文件 --lib STD --acc STD --scene S01 --src NEWS --batch B01`
+  ].join("\n");
+  return head + "\n" + secs.map(fmt).join("\n") + "\n";
+}
+
+function download(name, text){
+  const blob = new Blob(["\ufeff" + text], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+function parseTimeText(text){
+  const out = [];
+  text.split(/\r?\n/).forEach(line => {
+    const s = line.split("#")[0].trim();
+    if (!s) return;
+    const parts = s.replace(/\s.*$/, "").split(":");
+    let sec = 0, ok = true;
+    for (const p of parts){
+      const v = parseFloat(p);
+      if (!isFinite(v)) { ok = false; break; }
+      sec = sec * 60 + v;
+    }
+    if (ok && sec > 0) out.push(sec);
+  });
+  return out;
+}
+
+/* ---------------- 事件绑定 ---------------- */
+$("file").addEventListener("change", e => loadFile(e.target.files[0]));
+$("playBtn").addEventListener("click", togglePlay);
+$("addMark").addEventListener("click", addMark);
+$("undoMark").addEventListener("click", () => { marks.pop(); renderMarks(); draw(); });
+$("clear").addEventListener("click", () => {
+  if (!marks.length) return;
+  if (confirm(`清空全部 ${marks.length} 个切点？`)){ marks = []; renderMarks(); draw(); }
+});
+$("speed").addEventListener("change", e => { audio.playbackRate = parseFloat(e.target.value); });
+
+$("exportBtn").addEventListener("click", () => {
+  const name = (fileObj ? basename(fileObj.name) : "cuts") + "_cuts.txt";
+  download(name, cutsText());
+  toast(`已导出 ${name}`);
+});
+$("copyBtn").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(cutsText()); toast("已复制到剪贴板"); }
+  catch(e){ toast("复制失败，请用导出按钮"); }
+});
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const text = await f.text();
+  const secs = parseTimeText(text);
+  if (!secs.length){ toast("没解析到时间点"); return; }
+  marks = Array.from(new Set(secs.map(v => Math.round(v * 100) / 100))).sort((a, b) => a - b);
+  if (duration) marks = marks.filter(v => v < duration);
+  renderMarks(); draw();
+  toast(`已导入 ${marks.length} 个切点`);
+});
+
+// 表格点击：跳转 / 删除
+$("markRows").addEventListener("click", e => {
+  const del = e.target.getAttribute && e.target.getAttribute("data-del");
+  if (del !== null && del !== undefined && e.target.tagName === "BUTTON"){
+    marks.splice(parseInt(del, 10), 1);
+    renderMarks(); draw();
+    return;
+  }
+  const seekTo = e.target.getAttribute && e.target.getAttribute("data-seek");
+  if (seekTo !== null && seekTo !== undefined){ seek(parseFloat(seekTo)); }
+});
+
+// 波形点击 / 拖动
+const cv = $("wave");
+function xToTime(clientX){
+  const r = cv.getBoundingClientRect();
+  const ratio = Math.min(Math.max((clientX - r.left) / r.width, 0), 1);
+  return ratio * (duration || audio.duration || 0);
+}
+cv.addEventListener("pointerdown", e => {
+  if (!audio.src) return;
+  dragSeek = true;
+  cv.setPointerCapture(e.pointerId);
+  seek(xToTime(e.clientX));
+});
+cv.addEventListener("pointermove", e => {
+  if (!dragSeek) return;
+  seek(xToTime(e.clientX));
+});
+cv.addEventListener("pointerup", e => {
+  dragSeek = false;
+  try { cv.releasePointerCapture(e.pointerId); } catch(err){}
+});
+
+// 键盘
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.code === "Space"){ e.preventDefault(); togglePlay(); return; }
+  if (e.key === "m" || e.key === "M"){ e.preventDefault(); addMark(); return; }
+  if (e.key === "ArrowLeft"){ e.preventDefault(); seek(audio.currentTime - (e.shiftKey ? 5 : 1)); return; }
+  if (e.key === "ArrowRight"){ e.preventDefault(); seek(audio.currentTime + (e.shiftKey ? 5 : 1)); return; }
+  if (e.key === "Delete" || e.key === "Backspace"){ e.preventDefault(); if (marks.length){ marks.pop(); renderMarks(); draw(); } return; }
+  if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")){ e.preventDefault(); if (marks.length){ marks.pop(); renderMarks(); draw(); } }
+});
+
+// 拖拽文件
+document.addEventListener("dragover", e => { e.preventDefault(); });
+document.addEventListener("drop", e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+window.addEventListener("resize", () => { draw(); });
+
+renderMarks();
+draw();
+</script>
+</body>
+</html>
