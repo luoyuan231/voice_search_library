@@ -1,6 +1,6 @@
 # 语音搜索 STD 2.0（建设中）
 
-标准普通话库，按师兄要求重建：**40 小时、130 段以上、1–30 分钟、只要干净纯净语音**。
+标准普通话库，按要求重建：**40 小时、130 段以上、1–30 分钟、只要干净纯净语音**。
 本库从零开始，不复用旧库片段；旧库 `D:\study\语音搜索` 原样封存。
 
 ---
@@ -26,7 +26,7 @@
 ## 2. 目录结构
 
 ```
-语音搜索2/
+voice_search_library/
 ├─ README.md                 本文件
 ├─ library/                  只有音频
 │  ├─ STD/                   标准库（本次建设）
@@ -87,7 +87,7 @@ STD_STD_S01_NEWS_0001.wav
 ## 5. 怎么开始
 
 ```powershell
-cd "D:\Study\语音搜索2"
+cd "D:\Study\voice_search_library"
 
 # 1) 下载到 raw（每批一个独立子目录）
 yt-dlp -f "bestaudio" -P "raw\S01_news\b01" -o "%(title).60s.%(ext)s" "链接"

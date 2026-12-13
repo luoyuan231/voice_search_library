@@ -13,14 +13,14 @@
 | `qc_library.py` | 质检 + 时长账本 + 冻结快照 |
 | `build_workbook.py` | 重新生成 `建库登记表.xlsx` |
 
-所有脚本的 `--db-root` 默认都是 `.`（当前目录），所以在项目根目录 `D:\Study\语音搜索2` 下直接跑即可，不用带这个参数。
+所有脚本的 `--db-root` 默认都是 `.`（当前目录），所以在项目根目录 `D:\Study\voice_search_library` 下直接跑即可，不用带这个参数。
 
 ---
 
 ## 1. 标准动作
 
 ```powershell
-cd "D:\Study\语音搜索2"
+cd "D:\Study\voice_search_library"
 python scripts/make_scaffold.py                     # 建目录骨架（已建好则只补表头）
 python scripts/segment_long_audio.py -i "raw\S01_news\b01\trimmed.m4a" --lib STD --acc STD --scene S01 --src NEWS --batch B01 --target 900 --plan-only
 python scripts/segment_long_audio.py -i "raw\S01_news\b01\trimmed.m4a" --lib STD --acc STD --scene S01 --src NEWS --batch B01 --target 900
