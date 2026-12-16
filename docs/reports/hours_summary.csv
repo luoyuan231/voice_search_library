@@ -1,0 +1,5 @@
+﻿library,accent_code,accent_name,scene_code,scene_name,n_files,hours,hours_pct_in_library,n_spliced,spliced_hours,n_query_source,n_A,n_B,n_C
+STD,STD,标准普通话,S01,新闻播报,105,5.690,16.9,0,0.000,0,0,105,0
+STD,STD,标准普通话,S02,朗读/有声书,82,11.188,33.3,0,0.000,0,0,82,0
+STD,STD,标准普通话,S03,访谈/对话,43,7.659,22.8,0,0.000,0,0,43,0
+STD,STD,标准普通话,S04,会议/讲座,51,9.095,27.0,0,0.000,0,0,51,0

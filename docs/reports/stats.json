@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-16",
+  "n_files": 281,
+  "total_hours": 33.632,
+  "hours_by_library": {
+    "STD": 33.632
+  },
+  "duration_buckets": {
+    "3-10 min": 108,
+    "1-3 min": 105,
+    "10-20 min": 50,
+    "20-30 min": 18
+  },
+  "n_error": 9,
+  "n_warn": 5,
+  "n_spliced": 0,
+  "n_query_source": 0
+}
